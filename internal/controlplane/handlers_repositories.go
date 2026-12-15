@@ -428,6 +428,7 @@ func (s *Server) ListRemoteRepositoriesFromProvider(
 // fetchRepositoriesForProvider fetches repositories for a given provider
 //
 // Returns a list of repositories that with an up-to-date status of whether they are registered
+// and a boolean indicating whether any private repositories were filtered out due to project settings.
 func (s *Server) fetchRepositoriesForProvider(
 	ctx context.Context,
 	projectID uuid.UUID,
