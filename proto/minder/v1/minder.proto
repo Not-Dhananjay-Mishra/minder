@@ -1263,6 +1263,9 @@ message ListRemoteRepositoriesFromProviderResponse {
     repeated RegistrableUpstreamEntityRef entities = 2 [
         (google.api.field_behavior) = REQUIRED
     ];
+    // Indicates whether private repositories were excluded
+    // because the project does not allow private repositories.
+    bool private_repositories_filtered = 3;
 }
 
 message RegistrableUpstreamEntityRef {

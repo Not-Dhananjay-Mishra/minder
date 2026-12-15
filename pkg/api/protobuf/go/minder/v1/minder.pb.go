@@ -2276,9 +2276,12 @@ type ListRemoteRepositoriesFromProviderResponse struct {
 	// entities is the same list as the repositories, but it
 	// uses the new UpstreamEntityRef message. This is what
 	// we'll migrate to eventually.
-	Entities      []*RegistrableUpstreamEntityRef `protobuf:"bytes,2,rep,name=entities,proto3" json:"entities,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Entities []*RegistrableUpstreamEntityRef `protobuf:"bytes,2,rep,name=entities,proto3" json:"entities,omitempty"`
+	// Indicates whether private repositories were excluded
+	// because the project does not allow private repositories.
+	PrivateRepositoriesFiltered bool `protobuf:"varint,3,opt,name=private_repositories_filtered,json=privateRepositoriesFiltered,proto3" json:"private_repositories_filtered,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ListRemoteRepositoriesFromProviderResponse) Reset() {
@@ -2323,6 +2326,13 @@ func (x *ListRemoteRepositoriesFromProviderResponse) GetEntities() []*Registrabl
 		return x.Entities
 	}
 	return nil
+}
+
+func (x *ListRemoteRepositoriesFromProviderResponse) GetPrivateRepositoriesFiltered() bool {
+	if x != nil {
+		return x.PrivateRepositoriesFiltered
+	}
+	return false
 }
 
 type RegistrableUpstreamEntityRef struct {
@@ -15776,10 +15786,11 @@ const file_minder_v1_minder_proto_rawDesc = "" +
 	"\fdisplay_name\x18\x05 \x01(\tR\vdisplayName\"\x7f\n" +
 	")ListRemoteRepositoriesFromProviderRequest\x12\x1e\n" +
 	"\bprovider\x18\x01 \x01(\tB\x02\x18\x01R\bprovider\x12,\n" +
-	"\acontext\x18\x03 \x01(\v2\x12.minder.v1.ContextR\acontextJ\x04\b\x02\x10\x03\"\xb7\x01\n" +
+	"\acontext\x18\x03 \x01(\v2\x12.minder.v1.ContextR\acontextJ\x04\b\x02\x10\x03\"\xfb\x01\n" +
 	"*ListRemoteRepositoriesFromProviderResponse\x12?\n" +
 	"\aresults\x18\x01 \x03(\v2 .minder.v1.UpstreamRepositoryRefB\x03\xe0A\x02R\aresults\x12H\n" +
-	"\bentities\x18\x02 \x03(\v2'.minder.v1.RegistrableUpstreamEntityRefB\x03\xe0A\x02R\bentities\"y\n" +
+	"\bentities\x18\x02 \x03(\v2'.minder.v1.RegistrableUpstreamEntityRefB\x03\xe0A\x02R\bentities\x12B\n" +
+	"\x1dprivate_repositories_filtered\x18\x03 \x01(\bR\x1bprivateRepositoriesFiltered\"y\n" +
 	"\x1cRegistrableUpstreamEntityRef\x129\n" +
 	"\x06entity\x18\x01 \x01(\v2\x1c.minder.v1.UpstreamEntityRefB\x03\xe0A\x02R\x06entity\x12\x1e\n" +
 	"\n" +

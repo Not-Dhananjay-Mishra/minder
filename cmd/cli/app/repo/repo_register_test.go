@@ -331,6 +331,31 @@ func TestRegisterCommand(t *testing.T) {
 			Args:          []string{"repo", "register", "unexpected-arg"},
 			ExpectedError: `unknown command "unexpected-arg" for "minder repo register"`,
 		},
+		{
+			Name: "reports filtered private repositories",
+			Args: []string{"repo", "register", "-p", "github"},
+			MockSetup: func(t *testing.T, ctrl *gomock.Controller) context.Context {
+				t.Helper()
+
+				client := mockv1.NewMockRepositoryServiceClient(ctrl)
+
+				client.EXPECT().
+					ListRemoteRepositoriesFromProvider(gomock.Any(), gomock.Any()).
+					Return(&minderv1.ListRemoteRepositoriesFromProviderResponse{
+						PrivateRepositoriesFiltered: true,
+					}, nil).
+					Times(1)
+
+				return cli.WithRPCClient[minderv1.RepositoryServiceClient](
+					context.Background(), client,
+				)
+			},
+			ExpectEmptyStdout: true,
+			ExpectedStderr: "Private repositories were excluded because private " +
+				"repository registration is not enabled for this project. " +
+				"Contact your server administrator.\n" +
+				"No repos left to register\n",
+		},
 	}
 
 	cli.RunCmdTests(t, tests, RepoCmd)

@@ -2097,6 +2097,7 @@ The default is to return all user-created profiles; the string "*" can be used t
 | ----- | ---- | ----- | ----------- |
 | results | <TypeLink type="minder-v1-UpstreamRepositoryRef">UpstreamRepositoryRef</TypeLink> | repeated |  |
 | entities | <TypeLink type="minder-v1-RegistrableUpstreamEntityRef">RegistrableUpstreamEntityRef</TypeLink> | repeated | entities is the same list as the repositories, but it uses the new UpstreamEntityRef message. This is what we'll migrate to eventually. |
+| private_repositories_filtered | <TypeLink type="bool">bool</TypeLink> |  | Indicates whether private repositories were excluded because the project does not allow private repositories. |
 
 
 

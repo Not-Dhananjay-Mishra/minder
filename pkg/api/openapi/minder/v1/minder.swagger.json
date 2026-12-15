@@ -5651,6 +5651,10 @@
             "$ref": "#/definitions/v1RegistrableUpstreamEntityRef"
           },
           "description": "entities is the same list as the repositories, but it\nuses the new UpstreamEntityRef message. This is what\nwe'll migrate to eventually."
+        },
+        "privateRepositoriesFiltered": {
+          "type": "boolean",
+          "description": "Indicates whether private repositories were excluded\nbecause the project does not allow private repositories."
         }
       },
       "required": [

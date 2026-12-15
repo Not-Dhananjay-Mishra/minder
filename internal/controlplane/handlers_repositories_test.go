@@ -520,6 +520,113 @@ func TestServer_ListRemoteRepositoriesFromProvider(t *testing.T) {
 	}
 }
 
+func TestServer_ListRemoteRepositoriesFromProvider_PrivateRepositoriesFiltered(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name                string
+		featureEnabled      bool
+		publicOnly          bool
+		wantNames           []string
+		wantFilteredPrivate bool
+	}{
+		{
+			name:                "private repositories are filtered when disabled",
+			wantNames:           []string{repoName},
+			wantFilteredPrivate: true,
+		},
+		{
+			name:           "private repositories are included when enabled",
+			featureEnabled: true,
+			wantNames:      []string{repoName, repoName2},
+		},
+		{
+			name:       "no private repositories to filter when disabled",
+			publicOnly: true,
+			wantNames:  []string{repoName},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctrl := gomock.NewController(t)
+			ctx := engcontext.WithEntityContext(context.Background(), &engcontext.EntityContext{
+				Project: engcontext.Project{ID: projectID},
+			})
+
+			privateRepo := &pb.Repository{
+				Owner:     repoOwner,
+				Name:      repoName2,
+				RepoId:    remoteRepoId2,
+				IsPrivate: true,
+			}
+
+			remoteRepos := []*pb.Repository{&existingRepo}
+			if !tt.publicOnly {
+				remoteRepos = append(remoteRepos, privateRepo)
+			}
+			prov := newGitHub(func(mock githubMock) {
+				mock.EXPECT().
+					ListAllRepositories(gomock.Any()).
+					Return(remoteRepos, nil)
+			})(ctrl)
+
+			mgr := mockmanager.NewMockProviderManager(ctrl)
+			mgr.EXPECT().
+				BulkInstantiateByTrait(gomock.Any(), projectID, db.ProviderTypeRepoLister, "").
+				Return(map[uuid.UUID]manager.NameProviderTuple{
+					provider.ID: {Name: provider.Name, Provider: prov},
+				}, []string{}, nil)
+
+			store := mockdb.NewMockStore(ctrl)
+			featureResult := json.RawMessage(nil)
+			featureErr := sql.ErrNoRows
+			if tt.featureEnabled {
+				featureResult = json.RawMessage(`{}`)
+				featureErr = nil
+			}
+			store.EXPECT().
+				GetFeatureInProject(
+					gomock.Any(),
+					db.GetFeatureInProjectParams{
+						ProjectID: projectID,
+						Feature:   "private_repositories_enabled",
+					},
+				).
+				Return(featureResult, featureErr).
+				Times(1)
+
+			repoService := mockrepo.NewMockRepositoryService(ctrl)
+			repoService.EXPECT().
+				ListRepositories(gomock.Any(), projectID, provider.ID, uuid.Nil, gomock.Any()).
+				Return(nil, uuid.Nil, nil)
+
+			srv := &Server{
+				store:           store,
+				repos:           repoService,
+				cfg:             &server.Config{},
+				providerStore:   providers.NewProviderStore(store),
+				providerManager: mgr,
+				props:           propService.NewPropertiesService(store),
+			}
+
+			res, err := srv.ListRemoteRepositoriesFromProvider(ctx, &pb.ListRemoteRepositoriesFromProviderRequest{})
+			require.NoError(t, err)
+			require.NotNil(t, res)
+			require.Len(t, res.GetEntities(), len(tt.wantNames))
+			require.Equal(t, tt.wantFilteredPrivate, res.GetPrivateRepositoriesFiltered())
+
+			gotNames := make([]string, 0, len(res.GetResults()))
+			for _, repo := range res.GetResults() {
+				gotNames = append(gotNames, repo.GetName())
+			}
+			require.Equal(t, tt.wantNames, gotNames)
+		})
+	}
+}
+
 // lump both deletion endpoints together since they are so similar
 func TestServer_DeleteRepository(t *testing.T) {
 	t.Parallel()

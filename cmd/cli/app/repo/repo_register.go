@@ -102,7 +102,7 @@ func RegisterCmd(cmd *cobra.Command, _ []string) error {
 	defer cleanup()
 
 	// Fetch remote repos, both registered and unregistered.
-	repos, err := fetchRepos(cmd.Context(), providerName, project, repoClient)
+	repos, privateReposFiltered, err := fetchRepos(cmd.Context(), providerName, project, repoClient)
 	if err != nil {
 		return cli.MessageAndError("Error getting registered repos", err)
 	}
@@ -117,6 +117,14 @@ func RegisterCmd(cmd *cobra.Command, _ []string) error {
 		} else {
 			unregisteredRepos[key] = repo
 		}
+	}
+
+	if privateReposFiltered {
+		cmd.PrintErrln(
+			"Private repositories were excluded because private " +
+				"repository registration is not enabled for this project. " +
+				"Contact your server administrator.",
+		)
 	}
 
 	// No repos left to register, exit cleanly
@@ -171,7 +179,7 @@ func fetchRepos(
 	providerName string,
 	project string,
 	client minderv1.RepositoryServiceClient,
-) ([]*minderv1.UpstreamRepositoryRef, error) {
+) ([]*minderv1.UpstreamRepositoryRef, bool, error) {
 	var provPtr *string
 	if providerName != "" {
 		provPtr = &providerName
@@ -187,10 +195,10 @@ func fetchRepos(
 		},
 	)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
-	return resp.Results, nil
+	return resp.Results, resp.PrivateRepositoriesFiltered, nil
 }
 
 func selectReposInteractively(

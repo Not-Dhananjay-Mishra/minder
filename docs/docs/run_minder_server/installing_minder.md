@@ -78,6 +78,46 @@ Minder's integrations:
 - **`minder-github-secrets`:** a secret with the keys client_id and
   client_secret that contains the GitHub OAuth app secrets.
 
+## Private repository access
+
+Minder lists and registers private repositories only for projects with the
+`private_repositories_enabled` entitlement. The database migration registers
+this feature, but projects do not receive it automatically.
+
+For projects created after setup, the server can assign the entitlement from
+identity-provider memberships. Configure `features.membership_feature_mapping`
+in the Minder server configuration to map a membership (such as a Keycloak
+realm role) to the feature:
+
+```yaml
+features:
+  membership_feature_mapping:
+    repository-access: private_repositories_enabled
+```
+
+The membership name must match a role in the user's `realm_access.roles` claim.
+This mapping is applied when a project is created; changing it does not update
+existing projects.
+
+To grant access to an existing project, a server administrator can add the
+entitlement directly in the Minder database after confirming that the project
+should receive it. First identify the project UUID:
+
+```sql
+SELECT id, name FROM projects;
+```
+
+Then grant the feature to the intended project:
+
+```sql
+INSERT INTO entitlements (feature, project_id)
+VALUES ('private_repositories_enabled', '<project-uuid>'::uuid)
+ON CONFLICT DO NOTHING;
+```
+
+Entitlement grants remain an administrator-controlled operation; the regular
+`minder` CLI does not manage them.
+
 ## Helm chart parameters
 
 ### Minder
