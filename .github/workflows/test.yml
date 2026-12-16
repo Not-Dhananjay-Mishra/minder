@@ -22,7 +22,11 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
-          cache-dependency-path: "**/go.sum"
+          cache: true
+          cache-dependency-path: |
+            **/go.sum
+            .github/workflows/test.yml
+            .mk/test.mk
       - name: Set up helm (test dependency)
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       # Install gotestfmt and gotestsum through the Go module proxy rather than
