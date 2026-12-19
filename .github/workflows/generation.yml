@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright 2023 The Minder Authors
 # SPDX-License-Identifier: Apache-2.0
-
+# Run code generation checks on trusted pushes and reusable workflow calls.
 name: Code Generation
 on:
   workflow_call:
