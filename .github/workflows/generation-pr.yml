@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright 2026 The Minder Authors
+# SPDX-License-Identifier: Apache-2.0
+
+name: Code Generation PR
+on:
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "**.txt"
+      - "images/**"
+      - "LICENSE"
+
+cache-mode: read
+
+permissions:
+  contents: read
+
+jobs:
+  generation:
+    uses: ./.github/workflows/generation.yml

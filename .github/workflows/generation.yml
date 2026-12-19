@@ -3,6 +3,7 @@
 
 name: Code Generation
 on:
+  workflow_call:
   push:
     branches:
       - main
