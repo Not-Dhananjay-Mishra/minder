@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/go-github/v63/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -39,12 +39,13 @@ const (
 	PrCommentMaxLength = 65536
 )
 
-// Alert is the structure backing the noop alert
+// Alert is the structure backing the pull request comment action.
 type Alert struct {
-	actionType interfaces.ActionType
-	gh         provifv1.ReviewPublisher
-	reviewCfg  *pb.RuleType_Definition_Alert_AlertTypePRComment
-	setting    models.ActionOpt
+	actionType    interfaces.ActionType
+	gh            provifv1.ReviewPublisher
+	reviewCfg     *pb.RuleType_Definition_Alert_AlertTypePRComment
+	setting       models.ActionOpt
+	isRemediation bool
 }
 
 // PrCommentTemplateParams is the parameters for the PR comment templates
@@ -83,15 +84,36 @@ func NewPullRequestCommentAlert(
 	gh provifv1.ReviewPublisher,
 	setting models.ActionOpt,
 ) (*Alert, error) {
+	return newPullRequestComment(actionType, reviewCfg, gh, setting, false)
+}
+
+// NewPullRequestCommentRemediate creates a new pull request comment remediation action.
+func NewPullRequestCommentRemediate(
+	actionType interfaces.ActionType,
+	reviewCfg *pb.RuleType_Definition_Alert_AlertTypePRComment,
+	gh provifv1.ReviewPublisher,
+	setting models.ActionOpt,
+) (*Alert, error) {
+	return newPullRequestComment(actionType, reviewCfg, gh, setting, true)
+}
+
+func newPullRequestComment(
+	actionType interfaces.ActionType,
+	reviewCfg *pb.RuleType_Definition_Alert_AlertTypePRComment,
+	gh provifv1.ReviewPublisher,
+	setting models.ActionOpt,
+	isRemediation bool,
+) (*Alert, error) {
 	if actionType == "" {
 		return nil, fmt.Errorf("action type cannot be empty")
 	}
 
 	return &Alert{
-		actionType: actionType,
-		gh:         gh,
-		reviewCfg:  reviewCfg,
-		setting:    setting,
+		actionType:    actionType,
+		gh:            gh,
+		reviewCfg:     reviewCfg,
+		setting:       setting,
+		isRemediation: isRemediation,
 	}, nil
 }
 
@@ -185,6 +207,10 @@ func (alert *Alert) run(ctx context.Context, params *paramsPR, cmd interfaces.Ac
 			return nil, fmt.Errorf("error marshalling alert metadata json: %w", err)
 		}
 
+		if alert.isRemediation {
+			return newMeta, enginerr.ErrActionPending
+		}
+
 		return newMeta, nil
 	// Dismiss the review
 	case interfaces.ActionCmdOff:
@@ -195,22 +221,22 @@ func (alert *Alert) run(ctx context.Context, params *paramsPR, cmd interfaces.Ac
 
 		if existingReview == nil {
 			logger.Debug().Msg("No PR review to dismiss")
-			return nil, enginerr.ErrActionTurnedOff
+			return nil, alert.turnedOffErr()
 		}
 
 		reviewID := existingReview.GetID()
 		if _, err := alert.gh.DismissReview(
-			ctx, params.Owner, params.Repo, params.Number, reviewID, &github.PullRequestReviewDismissalRequest{
-				Message: github.String("Dismissed due to alert being turned off"),
+			ctx, params.Owner, params.Repo, params.Number, reviewID, &github.PullRequestDismissReviewRequest{
+				Message: "Dismissed due to alert being turned off",
 			},
 		); err != nil {
 			if errors.Is(err, enginerr.ErrNotFound) {
-				return nil, fmt.Errorf("PR review already dismissed: %w, %w", err, enginerr.ErrActionTurnedOff)
+				return nil, fmt.Errorf("PR review already dismissed: %w, %w", err, alert.turnedOffErr())
 			}
 			return nil, fmt.Errorf("error dismissing PR review: %w, %w", err, enginerr.ErrActionFailed)
 		}
 		logger.Info().Int64("review_id", reviewID).Msg("PR review dismissed")
-		return nil, enginerr.ErrActionTurnedOff
+		return nil, alert.turnedOffErr()
 	case interfaces.ActionCmdDoNothing:
 		// Return the previous alert status.
 		return alert.runDoNothing(ctx, params)
@@ -226,9 +252,9 @@ func (alert *Alert) createReview(ctx context.Context, params *paramsPR) (*github
 	req := &github.PullRequestReviewRequest{
 		// Attach the review to the evaluated commit, which the line comments'
 		// line numbers refer to, even if the pull request has a newer head.
-		CommitID: github.String(params.CommitSha),
-		Body:     github.String(params.Comment),
-		Event:    github.String(params.Event),
+		CommitID: new(params.CommitSha),
+		Body:     new(params.Comment),
+		Event:    new(params.Event),
 	}
 	lc := params.lineComments
 	if lc == nil {
@@ -288,7 +314,7 @@ func (alert *Alert) runDry(ctx context.Context, params *paramsPR, cmd interfaces
 	// Process the command
 	switch cmd {
 	case interfaces.ActionCmdOn:
-		body := github.String(params.Comment)
+		body := new(params.Comment)
 		logger.Info().Msgf("dry run: create a PR comment on PR %d in repo %s/%s with the following body: %s",
 			params.Number, params.Owner, params.Repo, *body)
 		if params.lineComments != nil {
@@ -298,26 +324,46 @@ func (alert *Alert) runDry(ctx context.Context, params *paramsPR, cmd interfaces
 		return nil, nil
 	case interfaces.ActionCmdOff:
 		if params.Metadata == nil || params.Metadata.ReviewID == "" {
-			// We cannot do anything without the PR review ID, so we assume that turning the alert off is a success
-			return nil, fmt.Errorf("no PR comment ID provided: %w", enginerr.ErrActionTurnedOff)
+			// We cannot do anything without the PR review ID, so we assume that turning the action off is a success
+			return nil, fmt.Errorf("no PR comment ID provided: %w", alert.turnedOffErr())
 		}
 		logger.Info().Msgf("dry run: dismiss PR comment %s on PR %d in repo %s/%s", params.Metadata.ReviewID,
 			params.Number, params.Owner, params.Repo)
 		// Nothing was dismissed, so keep the previous status and review ID.
 		return alert.runDoNothing(ctx, params)
 	case interfaces.ActionCmdDoNothing:
-		// Return the previous alert status.
+		// Return the previous status.
 		return alert.runDoNothing(ctx, params)
 
 	}
 	return nil, enginerr.ErrActionSkipped
 }
 
-// runDoNothing returns the previous alert status
-func (*Alert) runDoNothing(ctx context.Context, params *paramsPR) (json.RawMessage, error) {
+func (alert *Alert) turnedOffErr() error {
+	if alert.isRemediation {
+		return enginerr.ErrActionSkipped
+	}
+	return enginerr.ErrActionTurnedOff
+}
+
+// runDoNothing returns the previous action status and metadata.
+func (alert *Alert) runDoNothing(ctx context.Context, params *paramsPR) (json.RawMessage, error) {
 	logger := zerolog.Ctx(ctx).With().Str("repo", params.Repo).Logger()
 
 	logger.Debug().Msg("Running do nothing")
+
+	if alert.isRemediation {
+		if params.prevStatus != nil &&
+			params.prevStatus.RemStatus == db.RemediationStatusTypesError &&
+			params.prevStatus.RemDetails != "" {
+			return params.prevStatus.RemMetadata, errors.New(params.prevStatus.RemDetails)
+		}
+		err := dbadapter.RemediationStatusAsError(params.prevStatus)
+		if params.prevStatus != nil {
+			return params.prevStatus.RemMetadata, err
+		}
+		return nil, err
+	}
 
 	// Return the previous alert status.
 	err := dbadapter.AlertStatusAsError(params.prevStatus)
